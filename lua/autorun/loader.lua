@@ -2,6 +2,7 @@ hg = hg or {}
 hg.Version = "Release 1.5.0"
 hg.GitHub_ReposOwner = "Okorix"
 hg.GitHub_ReposName = "Z-City" -- please add your real git fork!
+hg.WorkshopBuild = false
 
 local hg_loadcontent = CreateConVar("hg_loadcontent", 1, {FCVAR_ARCHIVE, FCVAR_NOTIFY, FCVAR_REPLICATED}, "Toggle loading content to clients using 'resource.AddWorkshop' (need server restart to apply)")
 if SERVER and hg_loadcontent:GetBool() then
