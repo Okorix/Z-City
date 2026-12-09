@@ -7,9 +7,9 @@ zb.Points.Example = zb.Points.Example or {}
 
 function zb.CreateMapDir()
     local map = game.GetMap()
-    if not file.Exists( "zbattle", "DATA" ) then file.CreateDir( "zbattle/mappoints" ) end
-    if not file.Exists( "zbattle/mappoints/" .. map, "DATA" ) then file.CreateDir( "zbattle/mappoints/" .. map ) end
-    if file.Exists( "zbattle/mappoints/" .. map, "DATA" ) then return true end
+    if not file.Exists( "zcity", "DATA" ) then file.CreateDir( "zcity/mappoints" ) end
+    if not file.Exists( "zcity/mappoints/" .. map, "DATA" ) then file.CreateDir( "zcity/mappoints/" .. map ) end
+    if file.Exists( "zcity/mappoints/" .. map, "DATA" ) then return true end
 end
 
 function zb.GetMapPoints( pointGroup, forceupdatepoints ) -- Загрузить точки в память игры... На клиенте будет примерно такая же функция.
@@ -25,7 +25,7 @@ function zb.GetMapPoints( pointGroup, forceupdatepoints ) -- Загрузить 
 
     local map = game.GetMap()
 
-    zb.Points[pointGroup].Points = util.JSONToTable( file.Read( "zbattle/mappoints/" .. map .. "/"..pointGroup..".json", "DATA" ) or "" ) 
+    zb.Points[pointGroup].Points = util.JSONToTable( file.Read( "zcity/mappoints/" .. map .. "/"..pointGroup..".json", "DATA" ) or "" ) 
     
     local newTbl = {}
     if zb.Points[pointGroup].Points then
@@ -42,7 +42,7 @@ function zb.SaveMapPoints( pointGroup, pointsData ) -- Сохранаяет вс
 
     local map = game.GetMap()
 
-    file.Write( "zbattle/mappoints/" .. map .. "/" .. pointGroup .. ".json", util.TableToJSON( pointsData, true ) )
+    file.Write( "zcity/mappoints/" .. map .. "/" .. pointGroup .. ".json", util.TableToJSON( pointsData, true ) )
 end
 
 -- pointData = { pos = Vector(), ang = Angle() } // Таблица пойнта

@@ -1,6 +1,3 @@
-
-if not util.IsBinaryModuleInstalled("mysqloo") then return end
-
 hg.EarlyAccess = hg.EarlyAccess or {}
 local PLUGIN = hg.EarlyAccess
 PLUGIN.PlayerInstances = PLUGIN.PlayerInstances or {}

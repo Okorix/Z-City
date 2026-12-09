@@ -246,7 +246,7 @@ end
 ZBATTLE_BIGMAP = 5700
 
 hook.Add("InitPostEntity", "loadbigmap", function()
-	local filik = file.Read("zbattle/mapsizes.json", "DATA")
+	local filik = file.Read("zcity/mapsizes.json", "DATA")
 
 	if filik then
 		local tbl = util.JSONToTable(filik)
@@ -264,13 +264,13 @@ COMMANDS.bigmap = {
 		ply:ChatPrint("Distance for big map: " .. ZBATTLE_BIGMAP)
 		zb.RerollChances()
 
-		file.CreateDir("zbattle")
+		file.CreateDir("zcity")
 
-		local tbl = util.JSONToTable(file.Read("zbattle/mapsizes.json", "DATA") or util.TableToJSON({[game.GetMap()] = ZBATTLE_BIGMAP}))
+		local tbl = util.JSONToTable(file.Read("zcity/mapsizes.json", "DATA") or util.TableToJSON({[game.GetMap()] = ZBATTLE_BIGMAP}))
 
 		tbl[game.GetMap()] = ZBATTLE_BIGMAP
 
-		file.Write("zbattle/mapsizes.json", util.TableToJSON(tbl))
+		file.Write("zcity/mapsizes.json", util.TableToJSON(tbl))
 
 		ply:ChatPrint("Saved into a file")
 	end,

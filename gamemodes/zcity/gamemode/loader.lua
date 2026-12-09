@@ -95,7 +95,7 @@ local function InitMode()
 	end
 end
 
-local chancesfile = "zbattle/modeschances.json"
+local chancesfile = "zcity/modeschances.json"
 
 if SERVER then
 	hook.Add("ShutDown", "savechances", function()

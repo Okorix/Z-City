@@ -216,27 +216,27 @@ local serverIdentifier = string.Trim(string.lower(GetConVar("hostname"):GetStrin
 serverIdentifier = string.gsub(serverIdentifier, "[^%w]", "_")
 
 function MODE:SaveLootTable()
-    if not file.Exists("zbattle", "DATA") then
-        file.CreateDir("zbattle")
+    if not file.Exists("zcity", "DATA") then
+        file.CreateDir("zcity")
     end
     
-    if not file.Exists("zbattle/event_loot", "DATA") then
-        file.CreateDir("zbattle/event_loot")
+    if not file.Exists("zcity/event_loot", "DATA") then
+        file.CreateDir("zcity/event_loot")
     end
     
     local data = util.TableToJSON(self.CustomLootTable)
-    file.Write("zbattle/event_loot/loot_table_" .. serverIdentifier .. ".txt", data)
+    file.Write("zcity/event_loot/loot_table_" .. serverIdentifier .. ".txt", data)
     print("[Event Mode] Loot table saved for server: " .. serverIdentifier)
 end
 
 function MODE:LoadLootTable()
-    if not file.Exists("zbattle/event_loot/loot_table_" .. serverIdentifier .. ".txt", "DATA") then
+    if not file.Exists("zcity/event_loot/loot_table_" .. serverIdentifier .. ".txt", "DATA") then
         print("[Event Mode] No saved loot table found for server: " .. serverIdentifier)
         self.CustomLootTable = { {50, {}} }
         return
     end
     
-    local data = file.Read("zbattle/event_loot/loot_table_" .. serverIdentifier .. ".txt", "DATA")
+    local data = file.Read("zcity/event_loot/loot_table_" .. serverIdentifier .. ".txt", "DATA")
     if not data or data == "" then
         print("[Event Mode] Empty or corrupt loot table file for server: " .. serverIdentifier)
         self.CustomLootTable = { {50, {}} }

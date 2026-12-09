@@ -57,17 +57,17 @@ end
 
 local function GetDataPath(fileName)
     local serverName = GetSafeServerName()
-    return "zbattle/" .. serverName .. "/" .. fileName
+    return "zcity/" .. serverName .. "/" .. fileName
 end
 
 
 local function EnsureDataDirectory()
     local serverName = GetSafeServerName()
-    if not file.Exists("zbattle", "DATA") then
-        file.CreateDir("zbattle")
+    if not file.Exists("zcity", "DATA") then
+        file.CreateDir("zcity")
     end
-    if not file.Exists("zbattle/" .. serverName, "DATA") then
-        file.CreateDir("zbattle/" .. serverName)
+    if not file.Exists("zcity/" .. serverName, "DATA") then
+        file.CreateDir("zcity/" .. serverName)
     end
 end
 
