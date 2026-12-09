@@ -374,20 +374,24 @@ local function DrawWorldModel(self, force)
 				end
 			end
 			
-			if self.seq then self:GetWM():SetSequence(self.seq) end
-			local timing
-			if not self.cycling then
-				timing = (1 - math.Clamp((self.animtime - CurTime()) / self.animspeed, 0, 1))
-				timing = self.reverseanim and (1 - timing) or timing
-				self.worldModel:SetCycle(timing)
-
-				if self.callback and timing == ((not self.reverseanim) and 1 or 0) then
-					self.callback(self)
-					self.callback = nil
-				end
+			if not IsValid(owner) then
+				self.worldModel:SetSequence(self.AnimList.idle or "idle")
+				self.worldModel:SetCycle(0)
 			else
-				timing = ((CurTime() - (self.animtime - self.animspeed)) % self.animspeed) / self.animspeed
-				self.worldModel:SetCycle(timing)
+				if self.seq then self.worldModel:SetSequence(self.seq) end
+				if not self.cycling then
+					local timing = 1 - math.Clamp((self.animtime - CurTime()) / self.animspeed, 0, 1)
+					timing = self.reverseanim and (1 - timing) or timing
+					self.worldModel:SetCycle(timing)
+
+					if self.callback and timing == ((not self.reverseanim) and 1 or 0) then
+						self.callback(self)
+						self.callback = nil
+					end
+				else
+					local timing = ((CurTime() - (self.animtime - self.animspeed)) % self.animspeed) / self.animspeed
+					self.worldModel:SetCycle(timing)
+				end
 			end
 		end
 		

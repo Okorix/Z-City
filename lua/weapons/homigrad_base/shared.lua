@@ -271,16 +271,16 @@ end
 function SWEP:OwnerChanged()
 	self.init = true
 	self.reload = nil
-	
-	if CLIENT and IsValid(self.worldModel) then
-		--self.worldModel:Remove()
-	end
-
-	//self:PlayAnim("idle", 1, not self.NoIdleLoop)
 
 	self:SetClip1(self:Clip1()) -- cuz it's not networked sometimes for whatver reason
 
 	if not IsValid(self:GetOwner()) then
+		self.callback = nil
+		if self.VM_TimerEvents then self:VM_RemoveAllEvents() end
+		if CLIENT and self.WorldModelFake and IsValid(self.worldModel) then
+			self:PlayAnim("idle", 1, not self.NoIdleLoop)
+		end
+
 		self.deploy = nil
 		self:SetDeploy(0)
 	
@@ -2488,8 +2488,9 @@ function SWEP:PlayAnim(anim, data, cycling, callback, reverse, sendtoclient, cur
 
     if not IsValid(self:GetWM()) then
 		if self.tries > 0 then
+			local owner = self:GetOwner()
 			timer.Simple(0.01,function()
-                if not IsValid(self) then return end
+				if not IsValid(self) or self:GetOwner() ~= owner then return end
 				self.tries = self.tries - 1
 				
 				self:PlayAnim(anim, time, cycling, callback, reverse)
@@ -2554,8 +2555,8 @@ function SWEP:PlayAnim(anim, data, cycling, callback, reverse, sendtoclient, cur
 end
 
 function SWEP:VM_RemoveAllEvents()
-	for k,v in ipairs(self.VM_TimerEvents) do
-		timer.Remove(v)
+	for _, name in pairs(self.VM_TimerEvents) do
+		timer.Remove(name)
 	end
 	table.Empty(self.VM_TimerEvents)
 end

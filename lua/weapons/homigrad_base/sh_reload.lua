@@ -444,7 +444,7 @@ net.Receive("hgwep reload", function()
 end)
 
 function SWEP:Reload(time)
-	if not time then return end
+	if not time or not IsValid(self:GetOwner()) then return end
 	--if !self:CanReload() then return end
 	
 	self.LastReload = time
