@@ -95,6 +95,27 @@ local function needsSeatPoseCorrection(seat)
 	return (seat.GlideSeatIndex or seat.fphysSeat) and seat:GetModel() == "models/nova/airboat_seat.mdl"
 end
 
+local function getSeatPoseFrame(ply, seat)
+	local origin = seat:GetPos()
+	if seat.GlideSeatIndex then
+		local leftBone = ply:LookupBone("ValveBiped.Bip01_L_Thigh")
+		local rightBone = ply:LookupBone("ValveBiped.Bip01_R_Thigh")
+		local leftHip = leftBone and ply:GetBoneMatrix(leftBone)
+		local rightHip = rightBone and ply:GetBoneMatrix(rightBone)
+		if leftHip and rightHip then
+			local left, right = leftHip:GetTranslation(), rightHip:GetTranslation()
+			local riderRight = (right - left):GetNormalized()
+			local up = seat:GetUp()
+			if riderRight:Cross(up):LengthSqr() > 0.0001 then
+				local hipCenter = (left + right) * 0.5
+				local lateralOffset = (hipCenter - origin):Dot(riderRight)
+				return origin + riderRight * lateralOffset, riderRight:AngleEx(up)
+			end
+		end
+	end
+	return origin, seat:LocalToWorldAngles(Angle(0, 90, 0))
+end
+
 function hg.Ragdoll_Create(ply)
 	local Data = duplicator.CopyEntTable( ply )
 	local ragdoll = ents.Create("prop_ragdoll")
@@ -182,7 +203,7 @@ function hg.Ragdoll_Create(ply)
 	cacheModel(ragdoll)
 
 	local veh = ply:GetVehicle()
-	local seatOrigin, poseRotation
+	local poseOrigin, poseAngles
 	local weldTarget, weldOffset, onFootOffset
 	if IsValid(veh) then
 		veh.rags = veh.rags or {}
@@ -192,9 +213,7 @@ function hg.Ragdoll_Create(ply)
 		ragdoll:SetParent(weldTarget)
 
 		if needsSeatPoseCorrection(veh) then
-			seatOrigin = veh:GetPos()
-			poseRotation = Angle()
-			poseRotation:RotateAroundAxis(veh:GetUp(), -90)
+			poseOrigin, poseAngles = getSeatPoseFrame(ply, veh)
 		else
 			ply:SetEyeAngles(angle_zero)
 			weldOffset = veh:GetUp() * 5
@@ -212,8 +231,9 @@ function hg.Ragdoll_Create(ply)
 		if bone < 0 then continue end
 		local matrix = ply:GetBoneMatrix(bone)
 		local bonePos, boneAng = matrix:GetTranslation(), matrix:GetAngles()
-		if poseRotation then
-			bonePos, boneAng = LocalToWorld(bonePos - seatOrigin, boneAng, seatOrigin, poseRotation)
+		if poseAngles then
+			bonePos, boneAng = WorldToLocal(bonePos, boneAng, poseOrigin, poseAngles)
+			bonePos, boneAng = veh:LocalToWorld(bonePos), veh:LocalToWorldAngles(boneAng)
 		elseif onFootOffset then
 			bonePos = bonePos + onFootOffset
 		end
@@ -298,7 +318,7 @@ function hg.Ragdoll_Create(ply)
 		end
 
 		if weldOffset then phys:SetPos(bonePos) end
-		if bonename == "ValveBiped.Bip01_Head1" then
+		if bonename == "ValveBiped.Bip01_Head1" and not (poseAngles and veh.GlideSeatIndex) then
 			local _,ang = LocalToWorld(vecZero,Angle(-80,0,90),vecZero,ply:EyeAngles())
 			phys:SetAngles(ang)
 		end

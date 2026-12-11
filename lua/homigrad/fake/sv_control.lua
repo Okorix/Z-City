@@ -275,7 +275,14 @@ hook.Add("Think", "Fake", function()
 		ragdoll:SetEyeTarget(LocalAng:Forward() * 10000)
 
 		local model = ragdoll:GetModel()
-		ang:Set(angles)
+		local seat = ragdoll.welds and ply:GetVehicle()
+		if IsValid(seat) and seat.GlideSeatIndex then
+			local seatAim = seat:WorldToLocalAngles(angles)
+			seatAim.r = 0
+			ang:Set(seat:LocalToWorldAngles(seatAim))
+		else
+			ang:Set(angles)
+		end
 		
 		if ishgweapon(wep) and !wep:IsPistolHoldType() then
 			ang:RotateAroundAxis(ang:Up(), 30)
