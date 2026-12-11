@@ -91,6 +91,10 @@ local fixbones = {
 	//["ValveBiped.Bip01_L_Hand"] = true,
 }
 
+local function needsSeatPoseCorrection(seat)
+	return (seat.GlideSeatIndex or seat.fphysSeat) and seat:GetModel() == "models/nova/airboat_seat.mdl"
+end
+
 function hg.Ragdoll_Create(ply)
 	local Data = duplicator.CopyEntTable( ply )
 	local ragdoll = ents.Create("prop_ragdoll")
@@ -177,12 +181,29 @@ function hg.Ragdoll_Create(ply)
 	
 	cacheModel(ragdoll)
 
-	local offset = ply:GetPos() - ply:GetBoneMatrix(0):GetTranslation() + vector_up * 36
-	
-	if ply:InVehicle() then
-		local veh = ply:GetVehicle()
+	local veh = ply:GetVehicle()
+	local seatOrigin, poseRotation
+	local weldTarget, weldOffset, onFootOffset
+	if IsValid(veh) then
 		veh.rags = veh.rags or {}
 		table.insert(veh.rags, ragdoll)
+		local parent = veh:GetParent()
+		weldTarget = IsValid(parent) and parent or veh
+		ragdoll:SetParent(weldTarget)
+
+		if needsSeatPoseCorrection(veh) then
+			seatOrigin = veh:GetPos()
+			poseRotation = Angle()
+			poseRotation:RotateAroundAxis(veh:GetUp(), -90)
+		else
+			ply:SetEyeAngles(angle_zero)
+			weldOffset = veh:GetUp() * 5
+			if veh:GetClass() == "prop_vehicle_airboat" and veh:GetInternalVariable("EnableGun") then
+				weldOffset:Add(veh:GetRight() * 10)
+			end
+		end
+	else
+		onFootOffset = ply:GetPos() - ply:GetBoneMatrix(0):GetTranslation() + vector_up * 36
 	end
 
 	for physNum = 0, ragdoll:GetPhysicsObjectCount() - 1 do
@@ -190,6 +211,12 @@ function hg.Ragdoll_Create(ply)
 		local bone = ragdoll:TranslatePhysBoneToBone(physNum)
 		if bone < 0 then continue end
 		local matrix = ply:GetBoneMatrix(bone)
+		local bonePos, boneAng = matrix:GetTranslation(), matrix:GetAngles()
+		if poseRotation then
+			bonePos, boneAng = LocalToWorld(bonePos - seatOrigin, boneAng, seatOrigin, poseRotation)
+		elseif onFootOffset then
+			bonePos = bonePos + onFootOffset
+		end
 		ply.AddForceRag = ply.AddForceRag or {}
 		ply.AddForceRag[physNum] = ply.AddForceRag[physNum] or {}
 		local vel = (ply.AddForceRag[physNum][2] or vecZero) * math.max(0, (ply.AddForceRag[physNum][1] or CurTime()) - CurTime()) / 0.25
@@ -219,46 +246,12 @@ function hg.Ragdoll_Create(ply)
 			--phys:SetCollisionGroup(COLLISION_GROUP_WORLD)
 		end
 
-		if ply:InVehicle() then
-			local veh = ply:GetVehicle()
-			local veh2 = ply.GetSimfphys and IsValid(ply:GetSimfphys()) and ply:GetSimfphys() or ply:GetVehicle()
+		phys:SetPos(weldOffset and bonePos + weldOffset or bonePos)
+		phys:SetAngles(boneAng)
 
-			//ply.nocollide1 = constraint.NoCollide(ragdoll, veh, physNum, 0)
-			//ply.nocollide2 = constraint.NoCollide(ragdoll, IsValid(veh:GetParent()) and veh:GetParent() or veh, physNum, 0)
-
-			ragdoll:SetParent(IsValid(veh:GetParent()) and veh:GetParent() or veh)
-
-			//ragdoll:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
-
-			ply:SetEyeAngles(angle_zero)
-
-			local OwOveh = veh:GetModel() == "models/props_junk/popcan01a.mdl"
-			local add = vector_origin
-
-			local OwOcar = false
-			if veh2:GetModel() == "models/vehicles/7seatvan.mdl" then
-				OwOcar = true
-			end
-
-			local matrix = ply:GetBoneMatrix(bone)
-
-			local pos = matrix:GetTranslation() + veh:GetAngles():Up() * 5// + (OwOcar and veh:GetAngles():Right() * 3 + veh:GetAngles():Forward() * 2 or vector_origin)
-			if veh:GetClass() == "prop_vehicle_airboat" and veh:GetInternalVariable("EnableGun") then
-				--pos:Add(veh:GetAngles():Right() * 10 + veh:GetAngles():Forward() * -10 + veh:GetAngles():Up() * -15)
-				pos:Add(veh:GetAngles():Right() * 10)
-			end
-			
-			local ang = matrix:GetAngles()// + (OwOcar and Angle(0, -90, 0) or Angle(0, 0, 0))
-
-			//ply:GetBoneMatrix(0):GetTranslation()
-			//local pos, ang = hg.RotateAroundPoint2(pos, ang, vector_origin, vector_origin, Angle(-90,0,0))
-			phys:SetPos(pos)
-			phys:SetAngles(ang)
-
-			//ragdoll:SetCollisionGroup(COLLISION_GROUP_WORLD)
-
-			if fixbones[ragdoll:GetBoneName(bone)] then
-				local weld = constraint.Weld(ragdoll, IsValid(veh:GetParent()) and veh:GetParent() or veh, physNum, 0, 10000, false, false)
+		if IsValid(weldTarget) then
+			if fixbones[bonename] then
+				local weld = constraint.Weld(ragdoll, weldTarget, physNum, 0, 10000, false, false)
 
 				ragdoll.welds = ragdoll.welds or {}
 				table.insert(ragdoll.welds, weld)
@@ -304,9 +297,8 @@ function hg.Ragdoll_Create(ply)
 			end
 		end
 
-		phys:SetPos(matrix:GetTranslation() + (ply:InVehicle() and vector_origin or offset))
-		phys:SetAngles(matrix:GetAngles())
-		if ragdoll:GetBoneName(bone) == "ValveBiped.Bip01_Head1" then
+		if weldOffset then phys:SetPos(bonePos) end
+		if bonename == "ValveBiped.Bip01_Head1" then
 			local _,ang = LocalToWorld(vecZero,Angle(-80,0,90),vecZero,ply:EyeAngles())
 			phys:SetAngles(ang)
 		end
@@ -404,6 +396,7 @@ hook.Add("PlayerSpawn", "Fake", function(ply)
 	ply:RemoveFlags(FL_NOTARGET)
 	ply:SetCollisionGroup(COLLISION_GROUP_PLAYER)
 	if OverrideSpawn then return end
+	ply.getUpCrouch = nil
 	if ply.gottarespawn then
 		ply:SetNWEntity("RagdollDeath", NULL)
 		ply.gottarespawn = nil
@@ -535,18 +528,49 @@ function hg.ApplyPoses(ply)
 	end
 end
 
+local getUpMins = Vector(-10, -10, 0)
+local getUpStandMaxs = Vector(10, 10, 72)
+local getUpDuckMaxs = Vector(10, 10, 36)
+local getUpDuckCenter = (getUpMins + getUpDuckMaxs) * 0.5
+
+local function getUpTrace(ply)
+	return {
+		filter = {ply, ply.FakeRagdoll},
+		mask = MASK_PLAYERSOLID,
+		collisiongroup = COLLISION_GROUP_PLAYER_MOVEMENT
+	}
+end
+
+local function isGetUpTraceClear(result)
+	return not result.Hit and not result.StartSolid and not result.AllSolid
+end
+
+local function fitsGetUpHull(trace, feet, maxs)
+	trace.start, trace.endpos = feet, feet
+	trace.mins, trace.maxs = getUpMins, maxs
+	return isGetUpTraceClear(util.TraceHull(trace))
+end
+
+local function canEnterRagdoll(ply)
+	local feet = ply:GetPos()
+	return util.IsInWorld(feet + getUpDuckCenter) and fitsGetUpHull(getUpTrace(ply), feet, getUpDuckMaxs)
+end
+
 function hg.Fake(ply, huyragdoll, no_freemove, force)
 	if not IsValid(ply) then return end
 	ply.switchingseat = nil
 	if ply:GetMoveType() == 0 then return end
-	if ply.InVehicle and ply:InVehicle() and not force then return end
-	if not IsValid(huyragdoll) and (not IsValid(ply) or IsValid(ply.FakeRagdoll) or not (ply:IsPlayer() and ply:Alive())) then return end
-	local ragdoll = IsValid(huyragdoll) and huyragdoll or Ragdoll_Create(ply, true)
-	
-	if IsValid(huyragdoll) then
+	local inVehicle = ply.InVehicle and ply:InVehicle()
+	if inVehicle and not force then return end
+	local ragdoll = huyragdoll
+	if IsValid(ragdoll) then
 		ply:SetNWEntity("FakeRagdoll", ragdoll)
 		ragdoll:SetNWEntity("ply", ply)
 		hook_Run("Ragdoll_Create", ply, ragdoll)
+	else
+		if IsValid(ply.FakeRagdoll) or not (ply:IsPlayer() and ply:Alive()) then return end
+		if not inVehicle and not canEnterRagdoll(ply) then return end
+		ragdoll = Ragdoll_Create(ply, true)
 	end
 	if !IsValid(ragdoll) then return end
 	ragdoll:CallOnRemove("Fake", RemoveRag, ply)
@@ -554,7 +578,8 @@ function hg.Fake(ply, huyragdoll, no_freemove, force)
 	NET_Fake(ragdoll, ply)
 	
 	ply.FakeRagdoll = ragdoll
-	
+	ply.getUpCrouch = nil
+
 	if IsValid(ply.FakeRagdollOld) then
 		ply.FakeRagdollOld:Remove()
 	end
@@ -690,7 +715,51 @@ hook.Add("CanControlFake","stunnednocontrol",function(ply,rag)
 	if (ply.organism.stun - CurTime()) > 0 then return false end
 end)
 
-local util_TraceLine = util.TraceLine
+local getUpStandView = Vector(0, 0, 64)
+local getUpDuckView = Vector(0, 0, 38)
+
+local function setGetUpHull(ply, crouchOnly)
+	ply:SetHull(getUpMins, crouchOnly and getUpDuckMaxs or getUpStandMaxs)
+	ply:SetHullDuck(getUpMins, getUpDuckMaxs)
+	ply:SetViewOffset(crouchOnly and getUpDuckView or getUpStandView)
+	ply:SetViewOffsetDucked(getUpDuckView)
+	if crouchOnly then
+		ply:SetCollisionBounds(getUpMins, getUpDuckMaxs)
+		ply:SetCurrentViewOffset(getUpDuckView)
+	end
+end
+
+hook.Add("Move", "hg-getup-crouch", function(ply, mv)
+	local crouch = ply.getUpCrouch
+	if not crouch then return end
+	if not ply:Alive() or IsValid(ply.FakeRagdoll) then
+		ply.getUpCrouch = nil
+		return
+	end
+
+	if crouch.mustCrouch and ply:Crouching() then
+		setGetUpHull(ply, false)
+		crouch.mustCrouch = false
+	end
+
+	if not crouch.mustCrouch then
+		if not IsValid(ply.OldRagdoll) then
+			ply.getUpCrouch = nil
+		elseif not ply:KeyDown(IN_DUCK) then
+			mv:RemoveKeys(IN_DUCK)
+		end
+		return
+	end
+
+	local mins, maxs = ply:GetHull()
+	if mins ~= getUpMins or maxs ~= getUpDuckMaxs then setGetUpHull(ply, true) end
+	if not crouch.started then
+		mv:SetOldButtons(bit.band(mv:GetOldButtons(), bit.bnot(IN_DUCK)))
+		crouch.started = true
+	end
+	mv:SetButtons(bit.bor(mv:GetButtons(), IN_DUCK))
+end)
+
 function hg.FakeUp(ply, forced, instant)
 	local ragdoll = ply.FakeRagdoll
 	
@@ -724,12 +793,15 @@ function hg.FakeUp(ply, forced, instant)
 		return
 	end
 
-	local ent = (IsValid(ragdoll) and ragdoll or ply)
-	local posit = ent:GetBoneMatrix(ent:LookupBone("ValveBiped.Bip01_Pelvis")):GetTranslation()
-	local pos = hg.GetUpPos(ply, posit, 50, 50)
-	
-	if not pos and not forced then return end
-	local oldpos = pos
+	local pelvis = ragdoll:LookupBone("ValveBiped.Bip01_Pelvis")
+	local matrix = pelvis and ragdoll:GetBoneMatrix(pelvis)
+	local pos = matrix and matrix:GetTranslation() or ragdoll:GetPos()
+	local mustCrouch = false
+	local switchingSeat = forced and instant and ply.switchingseat and ragdoll.welds
+	if not switchingSeat then
+		pos, mustCrouch = hg.GetUpPos(ply, pos)
+		if not pos then return false end
+	end
 
 	hook_Run("Fake Up", ply, ragdoll)
 
@@ -738,13 +810,6 @@ function hg.FakeUp(ply, forced, instant)
 	ply:SetNWEntity("FakeRagdollOld", ragdoll)
 	ply.FakeRagdoll = nil
 	
-	ply:ConCommand("+duck")
-	timer.Simple(0.5,function()
-		if IsValid(ply) then
-			ply:ConCommand("-duck")
-		end
-	end)
-
 	if IsValid(ragdoll) and ragdoll:IsOnFire() then
 		timer.Simple(0.1,function()
 			--ply.fires = ragdoll.fires
@@ -770,9 +835,10 @@ function hg.FakeUp(ply, forced, instant)
 	local hp, armor = ply:Health(), ply:Armor()
 	local ang, wep = ply:EyeAngles(), ply:GetActiveWeapon()
 	hg.OverrideSpawn(ply)
-	//local pos = ply:GetPos()
 	ply:Spawn()
-	//ply:SetPos(pos)
+	ply.getUpCrouch = not switchingSeat and {mustCrouch = mustCrouch} or nil
+	setGetUpHull(ply, mustCrouch)
+	ply:SetPos(pos)
 	ply:SetRenderMode(RENDERMODE_NORMAL)
 	ply.LastFakeUp = CurTime()
 	ply:DrawWorldModel(true)
@@ -793,10 +859,6 @@ function hg.FakeUp(ply, forced, instant)
 		ply:SetVelocity(-ply:GetVelocity() + (IsValid(phys) and phys:GetVelocity() or vecZero)) --как это работает б**н
 		--hg.SetFreemove(ply, true)
 
-		if pos then
-			ply:SetPos(pos)
-		end
-
 		ragdoll.override = true
 		
 		NET_Up(ply)
@@ -808,11 +870,6 @@ function hg.FakeUp(ply, forced, instant)
 			ply:DrawShadow(false)
 
 			timer.Create("faking_up"..ply:EntIndex(), 1, 1, function()
-				if IsValid(ragdoll) then
-					local posit = ragdoll:GetBoneMatrix(ragdoll:LookupBone("ValveBiped.Bip01_Spine4")):GetTranslation()
-					//pos = hg.GetUpPos(ply, posit, 50, 50) or oldpos
-				end
-
 				if IsValid(ragdoll) then
 					ragdoll:Remove()
 				end
@@ -826,10 +883,6 @@ function hg.FakeUp(ply, forced, instant)
 				--ply:SetSolidFlags(bit.band(ply:GetSolidFlags(), bit.bnot(FSOLID_NOT_SOLID), bit.bnot(FSOLID_TRIGGER), bit.bnot(FSOLID_USE_TRIGGER_BOUNDS)))
 				hg.ragdollFake[ply] = nil
 				ply:SetMoveType(MOVETYPE_WALK)
-
-				if pos then
-					--ply:SetPos(pos)
-				end
 			end)
 		else
 			ply:DrawShadow(true)
@@ -850,12 +903,6 @@ function hg.FakeUp(ply, forced, instant)
 
 	if IsValid(ragdoll) then ragdoll:SetNWEntity("ply", NULL) end
 	if ply.oldCanUseFlashlight and not ply:CanUseFlashlight() then ply:AllowFlashlight(true) end
-	local time = (ply.lastFake or 0) > 0 and 0.1 or 1.5
-	--[[timer.Simple(time,function()
-		if IsValid(ply) then
-			ply:ConCommand("-duck")
-		end
-	end)--]]
 
 	return true
 end
@@ -964,13 +1011,19 @@ hook.Add("CanPlayerEnterVehicle","fake_enterveh",function(ply, veh)
 end)
 
 hook.Add("PlayerEnteredVehicle","allowweapons",function(ply,veh,role)
+	if ply.getUpCrouch then
+		if ply.getUpCrouch.mustCrouch then setGetUpHull(ply, false) end
+		ply.getUpCrouch = nil
+	end
 	ply:SetAllowWeaponsInVehicle(true)
 	if hg.NoFakeInCar(veh) then return end
-	ply:SetEyeAngles(angle_zero)
+	local resetView = not needsSeatPoseCorrection(veh)
+	if resetView then ply:SetEyeAngles(angle_zero) end
 	//local veh2 = veh:GetParent()
 
 	timer.Create("EnterVehicleRag"..ply:EntIndex(), (veh:GetVehicleClass() == "Pod") and 0.5 or 1, 1, function()
-		ply:SetEyeAngles(angle_zero)
+		if not IsValid(ply) or not IsValid(veh) or ply:GetVehicle() ~= veh then return end
+		if resetView then ply:SetEyeAngles(angle_zero) end
 		hg.Fake(ply, nil, nil, true)
 		
 		ply:SetCollisionGroup(COLLISION_GROUP_PLAYER)
@@ -1046,69 +1099,30 @@ hook.Add("CanExitVehicle","huyhuy",function(ply, veh)
 	//return false
 end)
 
-local poses = {}
+local getUpOffsets = hg.spiralGrid(2)
+table.insert(getUpOffsets, 1, {0, 0})
+local getUpFootprint = Vector(getUpDuckMaxs.x, getUpDuckMaxs.y, getUpMins.z + 1)
+local getUpDrop = vector_up * (getUpDuckMaxs.z - getUpMins.z)
 
-function hg.GetUpPos(target,pos,tries,starttries)
-	if not IsValid(target) then return pos end
+function hg.GetUpPos(ply, pelvisPos)
+	if not IsValid(ply) or not util.IsInWorld(pelvisPos) then return end
 
-	local hull = 10
-	local mins,maxs = -Vector(hull,hull,0),Vector(hull,hull,36)
+	local trace = getUpTrace(ply)
 
-	if tries <= 0 then
-		table.sort(poses,function(a,b) return a[2] < b[2] end)
+	for i, offset in ipairs(getUpOffsets) do
+		local center = pelvisPos + Vector(offset[1] * getUpDuckMaxs.x / 2, offset[2] * getUpDuckMaxs.y / 2, 0)
+		trace.start, trace.endpos = pelvisPos, center
+		if i > 1 and not isGetUpTraceClear(util.TraceLine(trace)) then continue end
 
-		local vec = (#poses > 0 and Vector(poses[1][1],poses[1][2],poses[1][3])) or target:GetPos() -- or pos - vector_up * 72
+		trace.start, trace.endpos = center, center - getUpDrop
+		trace.mins, trace.maxs = getUpMins, getUpFootprint
+		local ground = util.TraceHull(trace)
+		if ground.StartSolid or ground.AllSolid then continue end
 
-		poses = {}
-
-		if vec then
-			local t = {}
-			t.start = vec
-			t.endpos = vec - vector_up * 128
-			t.mins = mins
-			t.maxs = maxs
-			t.filter = {target,target.FakeRagdoll,target.ply}
-			--t.mask = MASK_PLAYERSOLID
-			t.collisiongroup = COLLISION_GROUP_PLAYER
-			local tr = util.TraceHull( t )
-
-			return tr.HitPos
-		end
-
-		return vec
+		local feet = ground.Hit and ground.HitPos or center - getUpDuckCenter
+		if fitsGetUpHull(trace, feet, getUpStandMaxs) then return feet, false end
+		if fitsGetUpHull(trace, feet, getUpDuckMaxs) then return feet, true end
 	end
-	tries = tries - 1
-
-
-	local offset = tries == starttries and vector_origin or VectorRand(-32,32)
-	local newpos = pos + offset
-
-	local t = {}
-	t.start = pos
-	t.endpos = newpos
-	t.filter = {target,target.FakeRagdoll,target.ply}
-	--t.mask = MASK_PLAYERSOLID
-	t.collisiongroup = COLLISION_GROUP_PLAYER
-
-	local tr = util.TraceLine( t )
-
-	if not tr.Hit then
-		local t = {}
-		t.start = newpos
-		t.endpos = newpos
-		t.mins = mins
-		t.maxs = maxs
-		t.filter = {target,target.FakeRagdoll,target.ply}
-		--t.mask = MASK_PLAYERSOLID
-		t.collisiongroup = COLLISION_GROUP_PLAYER
-		local tr = util.TraceHull( t )
-		
-		if not tr.Hit then
-			table.insert(poses,{newpos,(tr.HitPos - pos):LengthSqr()})
-		end
-	end
-
-	return hg.GetUpPos(target,pos,tries,starttries)
 end
 /*
 local ent = Entity(1)

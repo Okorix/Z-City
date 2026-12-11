@@ -235,7 +235,8 @@ hook.Add("Think", "Fake", function()
 			end
 
 			if ply.FakeRagdoll ~= ragdoll then continue end
-		elseif ply:Alive() then			
+		elseif ply:Alive() then
+			if ply.FakeRagdoll ~= ragdoll then continue end
 			local pos = ragdoll:GetBoneMatrix(ragdoll:LookupBone("ValveBiped.Bip01_Head1")):GetTranslation()		
 			
 			if !ply:KeyDown(IN_JUMP) then
